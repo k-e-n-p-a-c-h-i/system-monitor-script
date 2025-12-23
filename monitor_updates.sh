@@ -31,18 +31,25 @@ echo "=== Weekly Report - $CURRENT_DATE ===" >> "$REPORT_FILE"
 
 # Читаем список и обрабатываем каждый элемент
 while IFS= read -r item; do
-    if [ -z "$item" ]; then
-        continue  # Пропускаем пустые строки
-    fi
+    # Убираем ведущие пробелы и табы
+    trimmed="${item#"${item%%[![:space:]]*}"}"
+
+    # Пропускаем пустые строки и комментарии
+    [[ -z "$trimmed" || "$trimmed" == \#* ]] && continue
     
     if [[ "$item" == *.service ]]; then
-        # Это сервис: проверяем статус
-        STATUS=$(sudo systemctl status "$item" --no-pager -l 2>/dev/null)
+        # Это сервис: проверяем статус кратко
+        STATUS=$(sudo systemctl is-active "$item" 2>/dev/null)
         if [ $? -eq 0 ]; then
+            ACTIVE_LINE=$(sudo systemctl show -p ActiveState --value "$item" 2>/dev/null)
+            ACTIVE_ENTER=$(sudo systemctl show -p ActiveEnterTimestamp --value "$item" 2>/dev/null)
+            DESCRIPTION=$(sudo systemctl show -p Description --value "$item" 2>/dev/null)
+            
             echo "Service: $item" >> "$REPORT_FILE"
-            echo "$STATUS" >> "$REPORT_FILE"
+            echo "   Active: $ACTIVE_LINE (since $ACTIVE_ENTER)" >> "$REPORT_FILE"
+            echo "   Description: $DESCRIPTION" >> "$REPORT_FILE"
         else
-            echo "Service: $item - Not found or error" >> "$REPORT_FILE"
+            echo "Service: $item - Not found or inactive/failed" >> "$REPORT_FILE"
         fi
     else
         # Это пакет: проверяем наличие обновлений
